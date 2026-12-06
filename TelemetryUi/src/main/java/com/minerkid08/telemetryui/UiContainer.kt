@@ -1,20 +1,19 @@
 package com.minerkid08.telemetryui
 
-open class UiContainer(id: String, val parent: UiContainer?): UiElement(id)
+open class UiContainer(val state: ContainerState, id: String, val parent: UiContainer?): UiElement(id)
 {
 	var selectedIndex = -1;
 	protected var selectedId: String? = null;
 	var itemCount = 0;
 	val items = ArrayList<UiElement>();
-	protected var opened = false;
 
 	val renderItems = ArrayList<RenderItem>();
 	var renderItemCount = 0;
 
-	override fun render(target: Renderer, selected: Boolean)
+	override fun render(renderer: Renderer, selected: Boolean)
 	{
-		addLine(target, selected && selectedIndex == -1, id);
-		if(opened)
+		addLine(renderer, selected && selectedIndex == -1, id);
+		if(state.opened)
 		{
 			if(selectedIndex > -1 && items[selectedIndex].id != selectedId)
 			{
@@ -30,51 +29,67 @@ open class UiContainer(id: String, val parent: UiContainer?): UiElement(id)
 				clampSelected();
 			}
 			var renderItemInd = 0;
-			target.addIndent();
+			renderer.addIndent();
+
+			while(renderItemInd < renderItemCount && renderItems[renderItemInd].after == -1)
+			{
+				val item = renderItems[renderItemInd];
+				when(item.type)
+				{
+					RenderItemType.Text      ->
+						renderer.addLine(item.arg!!, false);
+					RenderItemType.Seperator ->
+						renderer.seperator(item.arg);
+					RenderItemType.SameLine  ->
+						renderer.sameLine();
+				}
+				renderItemInd++;
+			}
+
 			for(i in 0 until itemCount)
 			{
 				while(renderItemInd < renderItemCount && renderItems[renderItemInd].after < i)
 					renderItemInd++;
 				val elem = items[i];
-				elem.render(target, i == selectedIndex && selected);
+				elem.render(renderer, i == selectedIndex && selected);
 				while(renderItemInd < renderItemCount && renderItems[renderItemInd].after == i)
 				{
 					val item = renderItems[renderItemInd];
 					when(item.type)
 					{
 						RenderItemType.Text      ->
-							target.addLine(item.arg!!, false);
+							renderer.addLine(item.arg!!, false);
 						RenderItemType.Seperator ->
-							target.addLine("------------", "--", false);
+							renderer.seperator(item.arg);
 						RenderItemType.SameLine  ->
-							target.sameLine();
+							renderer.sameLine();
 					}
 					renderItemInd++;
 				}
 			}
-			target.removeIndent();
+			renderer.removeIndent();
 			itemCount = 0;
 			renderItemCount = 0;
 		}
 	}
 
-	override fun update(input: InputManager, selected: Boolean): Boolean
+	override fun update(input: UiInput, selected: Boolean): Boolean
 	{
 		if(selectedIndex == -1 && selected)
 		{
 			if(input.getRight())
 			{
 				selectedIndex = -1;
-				opened = !opened;
+				state.opened = !state.opened;
 			}
 		}
 
-		return opened;
+		return state.opened;
 	}
 
 	open fun scrollUp(): Boolean
 	{
-		if(!opened) return false;
+		if(!state.opened) return false;
 		if(selectedIndex >= 0)
 		{
 			val item = items[selectedIndex];
@@ -94,7 +109,7 @@ open class UiContainer(id: String, val parent: UiContainer?): UiElement(id)
 
 	open fun scrollDown(): Boolean
 	{
-		if(!opened) return false;
+		if(!state.opened) return false;
 		if(selectedIndex >= 0)
 		{
 			val item = items[selectedIndex];
@@ -124,12 +139,12 @@ open class UiContainer(id: String, val parent: UiContainer?): UiElement(id)
 	fun open()
 	{
 		selectedIndex = -1;
-		opened = true;
+		state.opened = true;
 	}
 
 	fun close()
 	{
 		selectedIndex = -1;
-		opened = false;
+		state.opened = false;
 	}
 }

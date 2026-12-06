@@ -1,6 +1,6 @@
 package com.minerkid08.telemetryui
 
-class Renderer(private val output: Output, private val screenHeight: Int)
+class Renderer(private val output: UiOutput)
 {
 	private var indentCount = -1;
 	private var sameLine = false;
@@ -9,7 +9,10 @@ class Renderer(private val output: Output, private val screenHeight: Int)
 	private var currentLine = 0;
 	private var selectedLine = 0;
 	private var startLine = 0;
+	private val screenWidth = output.getWidth();
+	private val screenHeight = output.getHeight();
 	private val lines = ArrayList<String>();
+	private val seperatorLine = "-".repeat(screenWidth);
 
 	fun addLine(line: String, selected: Boolean)
 	{
@@ -32,9 +35,7 @@ class Renderer(private val output: Output, private val screenHeight: Int)
 					lines[currentLine] = this.line;
 				currentLine++;
 			}
-			var str = "";
-			for (i in 0 until indentCount)
-				str += indent;
+			val str = indent.repeat(indentCount);
 			this.line = str + line;
 		}
 		sameLine = false;
@@ -47,31 +48,20 @@ class Renderer(private val output: Output, private val screenHeight: Int)
 		indentCount = -1;
 		sameLine = false;
 		if (line.isNotEmpty())
-		{
-			if (lines.size <= currentLine)
-				lines.add(this.line);
-			else
-				lines[currentLine] = this.line;
-		}
-		line = "";
-		currentLine++;
+			flushLine();
 
 		if (selectedLine < startLine)
 			startLine = selectedLine;
 		if (selectedLine >= startLine + screenHeight)
 			startLine = selectedLine - screenHeight + 1;
-		output.addLine("startLine $startLine");
-		output.addLine("selectedLine $selectedLine");
 
 		for (i in startLine until startLine + screenHeight)
 		{
-			if(i >= lines.size || i >= currentLine)
+			if (i >= lines.size || i >= currentLine)
 				break;
 			output.addLine(lines[i]);
 		}
 
-		/*for(line in lines)
-			output.addLine(line);*/
 		output.endFrame();
 		currentLine = 0;
 	}
@@ -89,5 +79,37 @@ class Renderer(private val output: Output, private val screenHeight: Int)
 	fun sameLine()
 	{
 		sameLine = true;
+	}
+
+	fun seperator(text: String? = null)
+	{
+		flushLine();
+		sameLine = false;
+		if (indentCount == -1)
+			return;
+
+		var line: String;
+		if (text == null)
+			line = seperatorLine;
+		else
+		{
+			line = "--".repeat(indentCount);
+			line = "$line$text".padEnd(screenWidth, '-');
+		}
+		if (lines.size <= currentLine)
+			lines.add(line);
+		else
+			lines[currentLine] = line;
+		currentLine++;
+	}
+
+	fun flushLine()
+	{
+		if (lines.size <= currentLine)
+			lines.add(line);
+		else
+			lines[currentLine] = line;
+		line = "";
+		currentLine++;
 	}
 }

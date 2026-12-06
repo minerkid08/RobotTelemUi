@@ -1,6 +1,6 @@
 package com.minerkid08.telemetryui
 
-interface InputManager
+interface UiInput
 {
 	fun getUp(): Boolean;
 	fun getDown(): Boolean;
@@ -8,31 +8,38 @@ interface InputManager
 	fun getRight(): Boolean;
 }
 
-interface Output
+interface UiOutput
 {
 	fun addLine(line: String);
 	fun endFrame();
+	fun getWidth(): Int;
+	fun getHeight(): Int;
 }
 
 abstract class UiElement(val id: String)
 {
-	abstract fun render(target: Renderer, selected: Boolean);
-	abstract fun update(input: InputManager, selected: Boolean): Boolean;
+	abstract fun render(renderer: Renderer, selected: Boolean);
+	abstract fun update(input: UiInput, selected: Boolean): Boolean;
 }
 
-fun addLine(target: Renderer, selected: Boolean, text: String)
+fun addLine(renderer: Renderer, selected: Boolean, text: String)
 {
-	if(selected)
-		target.addLine("--$text", true);
+	if (selected)
+		renderer.addLine("--$text", true);
 	else
-		target.addLine("  $text", false);
+		renderer.addLine("  $text", false);
 }
 
-
-class Ui(private val input: InputManager, output: Output, screenHeight: Int)
+class ContainerState(val id: String)
 {
-	private val renderer = Renderer(output, screenHeight);
-	private val mainContainer = UiContainer("", null);
+	var opened = false;
+}
+
+class Ui(private val input: UiInput, output: UiOutput)
+{
+	private val containerStates = ArrayList<ContainerState>();
+	private val renderer = Renderer(output);
+	private val mainContainer = UiContainer(ContainerState(""), "", null);
 	private var curContainer: UiContainer = mainContainer;
 
 	init
@@ -42,11 +49,11 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 
 	fun update()
 	{
-		if(curContainer != mainContainer)
+		if (curContainer != mainContainer)
 			error("did not call pop enough");
-		if(input.getUp())
+		if (input.getUp())
 			mainContainer.scrollUp();
-		if(input.getDown())
+		if (input.getDown())
 			mainContainer.scrollDown();
 		mainContainer.clampSelected();
 		mainContainer.render(renderer, true);
@@ -55,24 +62,24 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 
 	fun button(label: String): Boolean
 	{
-		addItem<Button>(curContainer, label, {Button(label)});
+		addItem<Button>(curContainer, label, { Button(label) });
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.items;
 		return items[i].update(input, curContainer.selectedIndex == i);
 	}
 
-	fun intInput(label: String, value: IntPtr, step: Int): Boolean
+	fun intInput(label: String, value: IntPtr, step: Int = 0): Boolean
 	{
-		addItem<IntInput>(curContainer, label, {IntInput(label, value, step)});
+		addItem<IntInput>(curContainer, label, { IntInput(label, value, step) });
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.items;
 		(items[i] as IntInput).step = step;
 		return items[i].update(input, curContainer.selectedIndex == i);
 	}
 
-	fun floatInput(label: String, value: FloatPtr, step: Float): Boolean
+	fun floatInput(label: String, value: FloatPtr, step: Float = 0.5f): Boolean
 	{
-		addItem<FloatInput>(curContainer, label, {FloatInput(label, value, step)});
+		addItem<FloatInput>(curContainer, label, { FloatInput(label, value, step) });
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.items;
 		(items[i] as FloatInput).step = step;
@@ -81,7 +88,7 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 
 	fun checkbox(label: String, value: BoolPtr): Boolean
 	{
-		addItem<Checkbox>(curContainer, label, {Checkbox(label, value)});
+		addItem<Checkbox>(curContainer, label, { Checkbox(label, value) });
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.items;
 		return items[i].update(input, curContainer.selectedIndex == i);
@@ -89,7 +96,10 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 
 	fun dropdown(label: String, value: IntPtr, listItems: List<String>): Boolean
 	{
-		addItem<Dropdown>(curContainer, label, {Dropdown(label, curContainer, value, listItems)});
+		addItem<Dropdown>(
+			curContainer,
+			label,
+			{ Dropdown(label, curContainer, value, listItems) });
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.items;
 		return items[i].update(input, curContainer.selectedIndex == i);
@@ -99,37 +109,42 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 	{
 		val i = curContainer.itemCount;
 		val items = curContainer.items;
-		if(items.size <= i)
+
+		var containerState = getContainerState(label, curContainer);
+		if (containerState == null)
+			containerState = addContainerState(label, curContainer);
+
+		if (items.size <= i)
 		{
-			val item = UiContainer(label, curContainer)
+			val item = UiContainer(containerState, label, curContainer)
 			items.add(item);
-			if(startOpen)
+			if (startOpen)
 				item.open();
 		}
-		else if(items[i] !is UiContainer)
+		else if (items[i] !is UiContainer)
 		{
-			val item = UiContainer(label, curContainer)
+			val item = UiContainer(containerState, label, curContainer)
 			items[i] = item;
-			if(startOpen)
+			if (startOpen)
 				item.open();
 		}
-		else if(items[i].id != label)
+		else if (items[i].id != label)
 		{
-			val item = UiContainer(label, curContainer)
+			val item = UiContainer(containerState, label, curContainer)
 			items[i] = item;
-			if(startOpen)
+			if (startOpen)
 				item.open();
 		}
 		curContainer.itemCount++;
 		val open = items[i].update(input, curContainer.selectedIndex == i);
-		if(open)
+		if (open)
 			curContainer = items[i] as UiContainer;
 		return open;
 	}
 
 	fun treePop()
 	{
-		if(curContainer.parent == null)
+		if (curContainer.parent == null)
 			error("called pop too many times");
 		curContainer = curContainer.parent!!;
 	}
@@ -140,24 +155,33 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.renderItems;
 
-		if(items.size <= count)
-			items.add(RenderItem(i, RenderItemType.Text));
-		items[count].after = i;
-		items[count].type = RenderItemType.Text
-		items[count].arg = "  $label";
+		val arg = "  $label";
+
+		if (items.size <= count)
+			items.add(RenderItem(i, RenderItemType.Text, arg));
+		else
+		{
+			items[count].after = i;
+			items[count].type = RenderItemType.Text
+			items[count].arg = arg;
+		}
 		curContainer.renderItemCount++;
 	}
 
-	fun seperator()
+	fun seperator(label: String? = null)
 	{
 		val count = curContainer.renderItemCount;
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.renderItems;
 
-		if(items.size <= count)
-			items.add(RenderItem(i, RenderItemType.SameLine));
-		items[count].after = i;
-		items[count].type = RenderItemType.Seperator;
+		if (items.size <= count)
+			items.add(RenderItem(i, RenderItemType.Seperator, label));
+		else
+		{
+			items[count].after = i;
+			items[count].type = RenderItemType.Seperator;
+			items[count].arg = label;
+		}
 		curContainer.renderItemCount++;
 	}
 
@@ -167,14 +191,17 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.renderItems;
 
-		if(items.size <= count)
+		if (items.size <= count)
 			items.add(RenderItem(i, RenderItemType.SameLine));
-		items[count].after = i;
-		items[count].type = RenderItemType.SameLine;
+		else
+		{
+			items[count].after = i;
+			items[count].type = RenderItemType.SameLine;
+		}
 		curContainer.renderItemCount++;
 	}
 
-	private inline fun <reified T: UiElement> addItem(
+	private inline fun <reified T : UiElement> addItem(
 		container: UiContainer,
 		id: String,
 		constructor: () -> T
@@ -182,12 +209,50 @@ class Ui(private val input: InputManager, output: Output, screenHeight: Int)
 	{
 		val i = container.itemCount;
 		val items = container.items;
-		if(items.size <= i)
+		if (items.size <= i)
 			items.add(constructor());
-		else if(items[i] !is T)
+		else if (items[i] !is T)
 			items[i] = constructor();
-		else if(items[i].id != id)
+		else if (items[i].id != id)
 			items[i] = constructor();
 		container.itemCount++;
+	}
+
+	fun getContainerState(containerId: String, container: UiContainer): ContainerState?
+	{
+		var id = container.id;
+		var c: UiContainer? = container.parent;
+		while (c != null)
+		{
+			id = "${c.parent}.$id";
+			c = c.parent;
+		}
+
+		id = "$id.$containerId";
+
+		for (state in containerStates)
+		{
+			if (state.id == id)
+				return state;
+		}
+
+		return null;
+	}
+
+	fun addContainerState(containerId: String, container: UiContainer): ContainerState
+	{
+		var id = container.id;
+		var c: UiContainer? = container.parent;
+		while (c != null)
+		{
+			id = "${c.parent}.$id";
+			c = c.parent;
+		}
+
+		id = "$id.$containerId";
+
+		val state = ContainerState(id);
+		containerStates.add(state);
+		return state;
 	}
 }
