@@ -22,4 +22,5 @@ tasks.register<Jar>("testJar") {
 	// Grab the compiled classes from your local unit test source set
 	from(project.layout.buildDirectory.dir("classes/kotlin/main"))
 	from(project.layout.buildDirectory.dir("classes/kotlin/test"))
+	from(project.layout.buildDirectory.dir("classes/java/test"))
 }

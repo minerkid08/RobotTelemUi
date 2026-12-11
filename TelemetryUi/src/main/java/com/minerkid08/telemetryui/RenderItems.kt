@@ -7,4 +7,4 @@ enum class RenderItemType
 	SameLine
 }
 
-data class RenderItem(var after: Int, var type: RenderItemType, var arg: String? = null)
+data class RenderItem(var after: Int, var type: RenderItemType, var arg: String? = null);

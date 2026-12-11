@@ -1,10 +1,10 @@
 package com.minerkid08.telemetryui
 
-class Button(id: String): UiElement(id)
+class Button(id: String) : UiElement(id)
 {
 	override fun render(renderer: Renderer, selected: Boolean)
 	{
-		addLine(renderer, selected, id);
+		renderer.addLine(id, selected);
 	}
 
 	override fun update(input: UiInput, selected: Boolean): Boolean
@@ -13,68 +13,89 @@ class Button(id: String): UiElement(id)
 	}
 }
 
-class IntInput(id: String, private val value: IntPtr, var step: Int): UiElement(id)
+class IntInput(
+	id: String,
+	private val value: IntPtr,
+	var step: Int,
+	var min: Int = Int.MIN_VALUE,
+	var max: Int = Int.MAX_VALUE
+) : UiElement(id)
 {
 	override fun render(renderer: Renderer, selected: Boolean)
 	{
-		addLine(renderer, selected, "$id: ${value.value}");
+		renderer.addLine("$id: ${value.value}", selected);
 	}
 
 	override fun update(input: UiInput, selected: Boolean): Boolean
 	{
-		if(!selected)
-			return false;
-		if(input.getRight())
+		if (!selected) return false;
+		if (input.getRight())
 		{
-			value.value += step;
-			return true;
+			if (value.value < max)
+			{
+				value.value += step;
+				return true;
+			}
 		}
-		if(input.getLeft())
+		if (input.getLeft())
 		{
-			value.value -= step;
-			return true;
+			if (value.value > min)
+			{
+				value.value -= step;
+				return true;
+			}
 		}
 		return false;
 	}
 }
 
-class FloatInput(id: String, private val value: FloatPtr, var step: Float): UiElement(id)
+class FloatInput(
+	id: String,
+	private val value: FloatPtr,
+	var step: Float,
+	var min: Float = Float.NEGATIVE_INFINITY,
+	var max: Float = Float.POSITIVE_INFINITY
+) : UiElement(id)
 {
 	override fun render(renderer: Renderer, selected: Boolean)
 	{
-		addLine(renderer, selected, "$id: ${value.value}");
+		renderer.addLine("$id: ${value.value}", selected);
 	}
 
 	override fun update(input: UiInput, selected: Boolean): Boolean
 	{
-		if(!selected)
-			return false;
-		if(input.getRight())
+		if (!selected) return false;
+		if (input.getRight())
 		{
-			value.value += step;
-			return true;
+			if (value.value < max)
+			{
+				value.value += step;
+				return true;
+			}
 		}
-		if(input.getLeft())
+		if (input.getLeft())
 		{
-			value.value -= step;
-			return true;
+			if (value.value > min)
+			{
+				value.value -= step;
+				return true;
+			}
 		}
 		return false;
 	}
 }
 
-class Checkbox(id: String, private val value: BoolPtr): UiElement(id)
+class Checkbox(id: String, private val value: BoolPtr) : UiElement(id)
 {
 	override fun render(renderer: Renderer, selected: Boolean)
 	{
-		addLine(renderer, selected, id + ": " + if(value.value) "[V]" else "[X]")
+		renderer.addLine("$id: ${if (value.value) "[V]" else "[X]"}", selected);
 	}
 
 	override fun update(input: UiInput, selected: Boolean): Boolean
 	{
-		if(!selected)
-			return false;
-		if(input.getRight())
+		if (!selected) return false;
+		if (input.getRight())
 		{
 			value.value = !value.value;
 			return true;
@@ -84,45 +105,39 @@ class Checkbox(id: String, private val value: BoolPtr): UiElement(id)
 }
 
 class Dropdown(
-	id: String,
-	parent: UiContainer,
-	private val value: IntPtr,
-	private val listItems: List<String>
-):
-	UiContainer(ContainerState(""), id, parent)
+	id: String, parent: UiContainer, private val value: IntPtr, private val listItems: Array<String>
+) : UiContainer(ContainerState(""), id, parent)
 {
 	init
 	{
-		for(item in listItems)
-			items.add(Button(item));
+		for (item in listItems) items.add(Button(item));
 	}
 
 	override fun render(renderer: Renderer, selected: Boolean)
 	{
-		addLine(renderer, selected && selectedIndex == -1, "$id: ${listItems[value.value]}");
-		if(state.opened)
+		renderer.addLine("$id: ${listItems[value.value]}", selected && selectedIndex == -1);
+		if (state.opened)
 		{
 			renderer.addIndent();
-			for((i, elem) in items.withIndex())
-				elem.render(renderer, i == selectedIndex && selected);
+			for ((i, elem) in items.withIndex()) elem.render(renderer, i == selectedIndex && selected);
 			renderer.removeIndent();
 		}
 	}
 
 	override fun update(input: UiInput, selected: Boolean): Boolean
 	{
-		if(selectedIndex == -1 && selected)
+		if (selectedIndex == -1 && selected)
 		{
-			if(input.getRight())
+			if (input.getRight())
 			{
 				selectedIndex = -1;
 				state.opened = !state.opened;
 			}
 			return false;
 		}
-		for((i, item) in items.withIndex())
+		for ((i, item) in items.withIndex())
 		{
-			if(item.update(input, selectedIndex == i))
+			if (item.update(input, selectedIndex == i))
 			{
 				value.value = i;
 				close();
@@ -135,18 +150,16 @@ class Dropdown(
 
 	override fun scrollUp(): Boolean
 	{
-		if(!state.opened) return false;
-		if(selectedIndex == -1)
-			return false;
+		if (!state.opened) return false;
+		if (selectedIndex == -1) return false;
 		selectedIndex--;
 		return true;
 	}
 
 	override fun scrollDown(): Boolean
 	{
-		if(!state.opened) return false;
-		if(selectedIndex == items.size - 1)
-			return false;
+		if (!state.opened) return false;
+		if (selectedIndex == items.size - 1) return false;
 		selectedIndex++;
 		return true;
 	}

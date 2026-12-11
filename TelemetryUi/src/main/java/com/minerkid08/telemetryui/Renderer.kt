@@ -16,15 +16,15 @@ class Renderer(private val output: UiOutput)
 
 	fun addLine(line: String, selected: Boolean)
 	{
-		addLine(line, "  ", selected);
-	}
-
-	fun addLine(line: String, indent: String, selected: Boolean)
-	{
 		if (indentCount == -1)
 			return;
 		if (sameLine)
-			this.line += "  $line";
+		{
+			if (selected)
+				this.line += " >>$line";
+			else
+				this.line += "   $line";
+		}
 		else
 		{
 			if (this.line.isNotEmpty())
@@ -35,8 +35,11 @@ class Renderer(private val output: UiOutput)
 					lines[currentLine] = this.line;
 				currentLine++;
 			}
-			val str = indent.repeat(indentCount);
-			this.line = str + line;
+			val str = "  ".repeat(indentCount);
+			if (selected)
+				this.line = "$str>>$line";
+			else
+				this.line = "$str  $line";
 		}
 		sameLine = false;
 		if (selected)
@@ -93,7 +96,7 @@ class Renderer(private val output: UiOutput)
 			line = seperatorLine;
 		else
 		{
-			line = "--".repeat(indentCount);
+			line = "--".repeat(indentCount + 1);
 			line = "$line$text".padEnd(screenWidth, '-');
 		}
 		if (lines.size <= currentLine)

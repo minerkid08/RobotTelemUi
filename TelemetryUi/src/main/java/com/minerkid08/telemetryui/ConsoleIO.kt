@@ -7,7 +7,7 @@ class ConsoleInput : UiInput
 	private var left = false;
 	private var right = false;
 
-	fun update()
+	override fun update()
 	{
 		up = false;
 		down = false;
@@ -34,6 +34,11 @@ class ConsoleInput : UiInput
 
 class ConsoleOutput(private val width: Int, private val height: Int) : UiOutput
 {
+	override fun newFrame()
+	{
+		print("\u001B[H\u001B[2J");
+	}
+
 	override fun addLine(line: String)
 	{
 		println(line);

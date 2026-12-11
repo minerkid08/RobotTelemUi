@@ -1,10 +1,28 @@
 package com.minerkid08.telemetryui
 
+class CustomWidget(id: String, private val value: BoolPtr) : UiElement(id)
+{
+	override fun render(renderer: Renderer, selected: Boolean)
+	{
+		renderer.addLine("$id: ${if (value.value) "[M]" else "[B]"}", selected);
+	}
+
+	override fun update(input: UiInput, selected: Boolean): Boolean
+	{
+		if (!selected)
+			return false;
+		if (input.getRight())
+		{
+			value.value = !value.value;
+			return true;
+		}
+		return false;
+	}
+}
+
 fun main()
 {
-	val input = ConsoleInput();
-	val output = ConsoleOutput(20, 20);
-	val ui = Ui(input, output);
+	val ui = Ui(ConsoleInput(), ConsoleOutput(20, 20));
 
 	val a = IntPtr();
 	val b = IntPtr();
@@ -22,18 +40,19 @@ fun main()
 
 	while (true)
 	{
-		input.update();
-		print("\u001B[H\u001B[2J");
+		ui.newFrame();
 
 		if (ui.button("exit"))
 			return;
-		ui.dropdown("items", f, items);
+		ui.dropdown("items", f, items.toTypedArray());
 
-		ui.intInput("a", a, 1);
+		ui.intInput("a0", a, 1);
 		ui.intInput("a1", a, 10);
 		ui.intInput("a2", a, 100);
 		ui.intInput("a3", a, 1000);
 		ui.intInput("a4", a, 10000);
+		ui.seperatorText("custom");
+		ui.custom(CustomWidget::class.java, "c", { label -> CustomWidget(label, e) }, {});
 		ui.seperator();
 
 		if (ui.treeNode("something", false))
@@ -53,6 +72,6 @@ fun main()
 			}
 			ui.treePop();
 		}
-		ui.update();
+		ui.endFrame();
 	}
 }

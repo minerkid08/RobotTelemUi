@@ -12,7 +12,8 @@ open class UiContainer(val state: ContainerState, id: String, val parent: UiCont
 
 	override fun render(renderer: Renderer, selected: Boolean)
 	{
-		addLine(renderer, selected && selectedIndex == -1, id);
+		val s = if(state.opened) "V" else ">";
+		renderer.addLine("$s $id", selected && selectedIndex == -1);
 		if(state.opened)
 		{
 			if(selectedIndex > -1 && items[selectedIndex].id != selectedId)

@@ -2,6 +2,7 @@ package com.minerkid08.telemetryui
 
 interface UiInput
 {
+	fun update();
 	fun getUp(): Boolean;
 	fun getDown(): Boolean;
 	fun getLeft(): Boolean;
@@ -10,24 +11,17 @@ interface UiInput
 
 interface UiOutput
 {
+	fun newFrame();
 	fun addLine(line: String);
 	fun endFrame();
 	fun getWidth(): Int;
 	fun getHeight(): Int;
 }
 
-abstract class UiElement(val id: String)
+abstract class UiElement(@JvmField val id: String)
 {
 	abstract fun render(renderer: Renderer, selected: Boolean);
 	abstract fun update(input: UiInput, selected: Boolean): Boolean;
-}
-
-fun addLine(renderer: Renderer, selected: Boolean, text: String)
-{
-	if (selected)
-		renderer.addLine("--$text", true);
-	else
-		renderer.addLine("  $text", false);
 }
 
 class ContainerState(val id: String)
@@ -35,7 +29,7 @@ class ContainerState(val id: String)
 	var opened = false;
 }
 
-class Ui(private val input: UiInput, output: UiOutput)
+class Ui(private val input: UiInput, private val output: UiOutput)
 {
 	private val containerStates = ArrayList<ContainerState>();
 	private val renderer = Renderer(output);
@@ -47,10 +41,16 @@ class Ui(private val input: UiInput, output: UiOutput)
 		mainContainer.open();
 	}
 
-	fun update()
+	fun newFrame()
+	{
+		input.update();
+		output.newFrame();
+	}
+
+	fun endFrame()
 	{
 		if (curContainer != mainContainer)
-			error("did not call pop enough");
+			error("did not call treePop() enough");
 		if (input.getUp())
 			mainContainer.scrollUp();
 		if (input.getDown())
@@ -77,12 +77,34 @@ class Ui(private val input: UiInput, output: UiOutput)
 		return items[i].update(input, curContainer.selectedIndex == i);
 	}
 
+	fun intInput(label: String, value: IntPtr, step: Int, min: Int, max: Int): Boolean
+	{
+		addItem<IntInput>(curContainer, label, { IntInput(label, value, step, min, max) });
+		val i = curContainer.itemCount - 1;
+		val items = curContainer.items;
+		(items[i] as IntInput).step = step;
+		(items[i] as IntInput).min = min;
+		(items[i] as IntInput).max = max;
+		return items[i].update(input, curContainer.selectedIndex == i);
+	}
+
 	fun floatInput(label: String, value: FloatPtr, step: Float = 0.5f): Boolean
 	{
 		addItem<FloatInput>(curContainer, label, { FloatInput(label, value, step) });
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.items;
 		(items[i] as FloatInput).step = step;
+		return items[i].update(input, curContainer.selectedIndex == i);
+	}
+
+	fun floatInput(label: String, value: FloatPtr, step: Float, min: Float, max: Float): Boolean
+	{
+		addItem<FloatInput>(curContainer, label, { FloatInput(label, value, step, min, max) });
+		val i = curContainer.itemCount - 1;
+		val items = curContainer.items;
+		(items[i] as FloatInput).step = step;
+		(items[i] as FloatInput).min = min;
+		(items[i] as FloatInput).max = max;
 		return items[i].update(input, curContainer.selectedIndex == i);
 	}
 
@@ -94,15 +116,15 @@ class Ui(private val input: UiInput, output: UiOutput)
 		return items[i].update(input, curContainer.selectedIndex == i);
 	}
 
-	fun dropdown(label: String, value: IntPtr, listItems: List<String>): Boolean
+	fun dropdown(label: String, value: IntPtr, items: Array<String>): Boolean
 	{
 		addItem<Dropdown>(
 			curContainer,
 			label,
-			{ Dropdown(label, curContainer, value, listItems) });
+			{ Dropdown(label, curContainer, value, items) });
 		val i = curContainer.itemCount - 1;
-		val items = curContainer.items;
-		return items[i].update(input, curContainer.selectedIndex == i);
+		val items2 = curContainer.items;
+		return items2[i].update(input, curContainer.selectedIndex == i);
 	}
 
 	fun treeNode(label: String, startOpen: Boolean = false): Boolean
@@ -110,31 +132,31 @@ class Ui(private val input: UiInput, output: UiOutput)
 		val i = curContainer.itemCount;
 		val items = curContainer.items;
 
-		var containerState = getContainerState(label, curContainer);
-		if (containerState == null)
-			containerState = addContainerState(label, curContainer);
+		var shouldGenerate = false;
 
 		if (items.size <= i)
-		{
-			val item = UiContainer(containerState, label, curContainer)
-			items.add(item);
-			if (startOpen)
-				item.open();
-		}
+			shouldGenerate = true;
 		else if (items[i] !is UiContainer)
-		{
-			val item = UiContainer(containerState, label, curContainer)
-			items[i] = item;
-			if (startOpen)
-				item.open();
-		}
+			shouldGenerate = true;
 		else if (items[i].id != label)
+			shouldGenerate = true;
+
+		if (shouldGenerate)
 		{
-			val item = UiContainer(containerState, label, curContainer)
-			items[i] = item;
+			var containerState = getContainerState(label, curContainer);
+			if (containerState == null)
+				containerState = addContainerState(label, curContainer);
+			val item = UiContainer(containerState, label, curContainer);
+
+			if (items.size <= i)
+				items.add(item);
+			else
+				items[i] = item;
+
 			if (startOpen)
 				item.open();
 		}
+
 		curContainer.itemCount++;
 		val open = items[i].update(input, curContainer.selectedIndex == i);
 		if (open)
@@ -145,8 +167,43 @@ class Ui(private val input: UiInput, output: UiOutput)
 	fun treePop()
 	{
 		if (curContainer.parent == null)
-			error("called pop too many times");
+			error("called treePop() too many times");
 		curContainer = curContainer.parent!!;
+	}
+
+	fun <T : UiElement> custom(
+		clazz: Class<T>,
+		label: String,
+		constructor: (String) -> T,
+		update: (T) -> Unit
+	): Boolean
+	{
+		val i = curContainer.itemCount;
+		val items = curContainer.items;
+		if (items.size <= i)
+			items.add(constructor(label));
+		else if (clazz.isInstance(items[i]))
+			items[i] = constructor(label);
+		else if (items[i].id != label)
+			items[i] = constructor(label);
+		else
+			update(clazz.cast(items[i]));
+		curContainer.itemCount++;
+		return items[i].update(input, curContainer.selectedIndex == i);
+	}
+
+	fun <T : UiElement> custom(clazz: Class<T>, label: String, constructor: (String) -> T): Boolean
+	{
+		val i = curContainer.itemCount;
+		val items = curContainer.items;
+		if (items.size <= i)
+			items.add(constructor(label));
+		else if (clazz.isInstance(items[i]))
+			items[i] = constructor(label);
+		else if (items[i].id != label)
+			items[i] = constructor(label);
+		curContainer.itemCount++;
+		return items[i].update(input, curContainer.selectedIndex == i);
 	}
 
 	fun text(label: String)
@@ -155,20 +212,35 @@ class Ui(private val input: UiInput, output: UiOutput)
 		val i = curContainer.itemCount - 1;
 		val items = curContainer.renderItems;
 
-		val arg = "  $label";
-
 		if (items.size <= count)
-			items.add(RenderItem(i, RenderItemType.Text, arg));
+			items.add(RenderItem(i, RenderItemType.Text, label));
 		else
 		{
 			items[count].after = i;
 			items[count].type = RenderItemType.Text
-			items[count].arg = arg;
+			items[count].arg = label;
 		}
 		curContainer.renderItemCount++;
 	}
 
-	fun seperator(label: String? = null)
+	fun seperator()
+	{
+		val count = curContainer.renderItemCount;
+		val i = curContainer.itemCount - 1;
+		val items = curContainer.renderItems;
+
+		if (items.size <= count)
+			items.add(RenderItem(i, RenderItemType.Seperator, null));
+		else
+		{
+			items[count].after = i;
+			items[count].type = RenderItemType.Seperator;
+			items[count].arg = null;
+		}
+		curContainer.renderItemCount++;
+	}
+
+	fun seperatorText(label: String)
 	{
 		val count = curContainer.renderItemCount;
 		val i = curContainer.itemCount - 1;
